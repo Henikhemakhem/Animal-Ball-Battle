@@ -1,0 +1,178 @@
+.mobile-game-controls {
+  position: absolute;
+  z-index: 4;
+  right: 20px;
+  bottom: 60px;
+  left: 20px;
+  display: none;
+  align-items: end;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.virtual-joystick {
+  position: relative;
+  width: 126px;
+  height: 126px;
+  border: 1px solid rgba(255,255,255,.28);
+  border-radius: 50%;
+  background: rgba(18,30,39,.32);
+  box-shadow: inset 0 0 24px rgba(255,255,255,.08);
+  touch-action: none;
+  pointer-events: auto;
+}
+
+.mobile-right-controls {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 12px;
+  pointer-events: none;
+}
+
+.rotation-control {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  color: rgba(255,255,255,.82);
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: .08em;
+  pointer-events: auto;
+}
+
+.rotation-pad {
+  position: relative;
+  width: 106px;
+  height: 82px;
+  overflow: hidden;
+  border: 1px solid rgba(255,255,255,.28);
+  border-radius: 42px;
+  background: rgba(18,30,39,.42);
+  box-shadow: inset 0 0 22px rgba(255,255,255,.07);
+  touch-action: none;
+}
+
+.rotation-knob {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 42px;
+  height: 42px;
+  margin: -21px;
+  border: 1px solid rgba(255,255,255,.5);
+  border-radius: 50%;
+  background: rgba(233,242,224,.78);
+  box-shadow: 0 5px 16px rgba(0,0,0,.24);
+  pointer-events: none;
+}
+
+.rotation-arrow {
+  position: absolute;
+  top: 50%;
+  z-index: 1;
+  transform: translateY(-50%);
+  color: rgba(255,255,255,.72);
+  font-size: 18px;
+  pointer-events: none;
+}
+
+.rotation-arrow-left {
+  left: 9px;
+}
+
+.rotation-arrow-right {
+  right: 9px;
+}
+
+.rotation-directions {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  opacity: .7;
+  font-size: 7px;
+}
+
+.joystick-knob {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 48px;
+  height: 48px;
+  margin: -24px;
+  border: 1px solid rgba(255,255,255,.5);
+  border-radius: 50%;
+  background: rgba(233,242,224,.78);
+  box-shadow: 0 5px 16px rgba(0,0,0,.24);
+  pointer-events: none;
+}
+
+.mobile-action-buttons {
+  display: flex;
+  align-items: end;
+  gap: 10px;
+  pointer-events: auto;
+}
+
+.mobile-action-buttons button {
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(255,255,255,.24);
+  border-radius: 50%;
+  background: rgba(18,30,39,.8);
+  color: #fff;
+  font-size: 8px;
+  font-weight: 900;
+  touch-action: manipulation;
+}
+
+.mobile-jump {
+  width: 57px;
+  height: 57px;
+}
+
+.mobile-attack {
+  width: 69px;
+  height: 69px;
+  border-color: rgba(241,170,76,.8) !important;
+  background: rgba(221,119,55,.88) !important;
+}
+
+.mobile-action-buttons button:disabled {
+  opacity: .42;
+}
+
+.mobile-game-controls.is-disabled .virtual-joystick,
+.mobile-game-controls.is-disabled .rotation-pad {
+  opacity: .4;
+  pointer-events: none;
+}
+
+@media (pointer: coarse), (hover: none), (max-width: 720px) {
+  .mobile-game-controls {
+    display: flex;
+  }
+}
+
+@media (max-width: 430px) {
+  .mobile-game-controls {
+    right: 14px;
+    bottom: 52px;
+    left: 14px;
+  }
+
+  .virtual-joystick {
+    width: 112px;
+    height: 112px;
+  }
+
+  .rotation-pad {
+    width: 96px;
+  }
+
+  .mobile-attack {
+    width: 74px;
+    height: 74px;
+  }
+}
