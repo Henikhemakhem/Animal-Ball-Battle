@@ -1,121 +1,137 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import './TouchControls.css'
 
 type TouchControlsProps = {
   disabled: boolean
-  onMove: (x: number, z: number) => void
-  onTurn: (direction: number) => void
+  onMove: (steer: number, throttle: number) => void
   onJump: () => void
-  onAttack: () => void
+  onBoost: (active: boolean) => void
 }
+
+const DEAD_ZONE = 0.12
 
 export default function TouchControls({
   disabled,
   onMove,
-  onTurn,
   onJump,
-  onAttack,
+  onBoost,
 }: TouchControlsProps) {
-  const movementPointerId = useRef<number | null>(null)
-  const rotationPointerId = useRef<number | null>(null)
+  const pointerId = useRef<number | null>(null)
+  const boostPointerId = useRef<number | null>(null)
+  const callbacks = useRef({ onMove, onBoost })
   const [knob, setKnob] = useState({ x: 0, y: 0 })
-  const [rotationKnob, setRotationKnob] = useState(0)
 
-  const updateMovement = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (movementPointerId.current !== event.pointerId) return
+  useEffect(() => {
+    callbacks.current = { onMove, onBoost }
+  }, [onBoost, onMove])
+
+  useEffect(() => {
+    if (!disabled) return
+    pointerId.current = null
+    boostPointerId.current = null
+    callbacks.current.onMove(0, 0)
+    callbacks.current.onBoost(false)
+  }, [disabled])
+
+  const updateJoystick = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (pointerId.current !== event.pointerId) return
     const bounds = event.currentTarget.getBoundingClientRect()
-    const radius = bounds.width * 0.34
+    const radius = Math.min(bounds.width, bounds.height) * 0.34
     const dx = event.clientX - (bounds.left + bounds.width / 2)
     const dy = event.clientY - (bounds.top + bounds.height / 2)
     const distance = Math.hypot(dx, dy)
     const scale = distance > radius ? radius / distance : 1
-    const x = (dx * scale) / radius
-    const y = (dy * scale) / radius
-    setKnob({ x: dx * scale, y: dy * scale })
-    onMove(x, -y)
+    const limitedX = dx * scale
+    const limitedY = dy * scale
+    const rawMagnitude = Math.min(1, distance / radius)
+    const magnitude = rawMagnitude <= DEAD_ZONE
+      ? 0
+      : (rawMagnitude - DEAD_ZONE) / (1 - DEAD_ZONE)
+    const directionX = distance > 0 ? dx / distance : 0
+    const directionY = distance > 0 ? dy / distance : 0
+    setKnob({ x: limitedX, y: limitedY })
+    onMove(directionX * magnitude, -directionY * magnitude)
   }
 
-  const releaseMovement = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (movementPointerId.current !== event.pointerId) return
-    movementPointerId.current = null
+  const releaseJoystick = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (pointerId.current !== event.pointerId) return
+    pointerId.current = null
     setKnob({ x: 0, y: 0 })
     onMove(0, 0)
   }
 
-  const updateRotation = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (rotationPointerId.current !== event.pointerId) return
-    const bounds = event.currentTarget.getBoundingClientRect()
-    const radius = bounds.width * 0.34
-    const dx = event.clientX - (bounds.left + bounds.width / 2)
-    const turn = Math.max(-1, Math.min(1, dx / radius))
-    setRotationKnob(turn * radius)
-    onTurn(turn)
-  }
-
-  const releaseRotation = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (rotationPointerId.current !== event.pointerId) return
-    rotationPointerId.current = null
-    setRotationKnob(0)
-    onTurn(0)
-  }
-
   return (
-    <div className={`mobile-game-controls${disabled ? ' is-disabled' : ''}`} aria-label="Commandes de jeu">
+    <div className={`mobile-game-controls${disabled ? ' is-disabled' : ''}`} aria-label="Commandes de course">
       <div
         className="virtual-joystick"
         role="group"
-        aria-label="Joystick de déplacement"
+        aria-label="Joystick de conduite"
         onPointerDown={(event) => {
-          if (disabled) return
-          movementPointerId.current = event.pointerId
+          if (disabled || pointerId.current !== null) return
+          event.preventDefault()
+          pointerId.current = event.pointerId
           event.currentTarget.setPointerCapture(event.pointerId)
-          updateMovement(event)
+          updateJoystick(event)
         }}
-        onPointerMove={updateMovement}
-        onPointerUp={releaseMovement}
-        onPointerCancel={releaseMovement}
-        onLostPointerCapture={releaseMovement}
+        onPointerMove={updateJoystick}
+        onPointerUp={releaseJoystick}
+        onPointerCancel={releaseJoystick}
+        onLostPointerCapture={releaseJoystick}
       >
+        <span className="joystick-label joystick-label-forward">AVANCER</span>
+        <span className="joystick-label joystick-label-back">RECULER</span>
         <span
           className="joystick-knob"
-          style={{ transform: `translate(${knob.x}px, ${knob.y}px)` }}
+          style={{
+            transform: `translate(${disabled ? 0 : knob.x}px, ${disabled ? 0 : knob.y}px)`,
+          }}
         />
       </div>
-      <div className="mobile-right-controls">
-        <div className="rotation-control">
-          <span className="rotation-label">TOURNER</span>
-          <div
-            className="rotation-pad"
-            role="group"
-            aria-label="Joystick de rotation"
-            onPointerDown={(event) => {
-              if (disabled) return
-              rotationPointerId.current = event.pointerId
-              event.currentTarget.setPointerCapture(event.pointerId)
-              updateRotation(event)
-            }}
-            onPointerMove={updateRotation}
-            onPointerUp={releaseRotation}
-            onPointerCancel={releaseRotation}
-            onLostPointerCapture={releaseRotation}
-          >
-            <span className="rotation-arrow rotation-arrow-left">↶</span>
-            <span className="rotation-arrow rotation-arrow-right">↷</span>
-            <span
-              className="rotation-knob"
-              style={{ transform: `translateX(${rotationKnob}px)` }}
-            />
-          </div>
-          <div className="rotation-directions"><span>GAUCHE</span><span>DROITE</span></div>
-        </div>
-        <div className="mobile-action-buttons">
-          <button type="button" className="mobile-jump" disabled={disabled} onClick={onJump}>
-            SAUT
-          </button>
-          <button type="button" className="mobile-attack" disabled={disabled} onClick={onAttack}>
-            ATTAQUER
-          </button>
-        </div>
+      <div className="mobile-action-buttons">
+        <button
+          type="button"
+          className="mobile-jump"
+          disabled={disabled}
+          onPointerDown={(event) => {
+            if (disabled) return
+            event.preventDefault()
+            onJump()
+          }}
+          onClick={(event) => {
+            if (event.detail === 0 && !disabled) onJump()
+          }}
+        >
+          SAUTER
+        </button>
+        <button
+          type="button"
+          className="mobile-boost"
+          disabled={disabled}
+          onPointerDown={(event) => {
+            if (disabled || boostPointerId.current !== null) return
+            event.preventDefault()
+            boostPointerId.current = event.pointerId
+            event.currentTarget.setPointerCapture(event.pointerId)
+            onBoost(true)
+          }}
+          onPointerUp={(event) => {
+            if (boostPointerId.current !== event.pointerId) return
+            boostPointerId.current = null
+            onBoost(false)
+          }}
+          onPointerCancel={(event) => {
+            if (boostPointerId.current !== event.pointerId) return
+            boostPointerId.current = null
+            onBoost(false)
+          }}
+          onLostPointerCapture={(event) => {
+            if (boostPointerId.current !== event.pointerId) return
+            boostPointerId.current = null
+            onBoost(false)
+          }}
+        >
+          BOOST
+        </button>
       </div>
     </div>
   )

@@ -6,7 +6,7 @@ import './App.css'
 function App() {
   const actions = useRef<GameActions>(null)
   const [notice, setNotice] = useState('')
-  const [onlineMode, setOnlineMode] = useState(false)
+  const [onlineMode, setOnlineMode] = useState(true)
 
   if (onlineMode) {
     return <OnlineSession onClose={() => setOnlineMode(false)} />

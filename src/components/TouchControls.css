@@ -1,9 +1,9 @@
 .mobile-game-controls {
   position: absolute;
   z-index: 4;
-  right: 20px;
-  bottom: 60px;
-  left: 20px;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(18px, env(safe-area-inset-bottom));
+  left: max(16px, env(safe-area-inset-left));
   display: none;
   align-items: end;
   justify-content: space-between;
@@ -12,9 +12,9 @@
 
 .virtual-joystick {
   position: relative;
-  width: 126px;
-  height: 126px;
-  border: 1px solid rgba(255,255,255,.28);
+  width: clamp(112px, 31vw, 150px);
+  height: clamp(112px, 31vw, 150px);
+  border: 1px solid rgba(255,255,255,.32);
   border-radius: 50%;
   background: rgba(18,30,39,.32);
   box-shadow: inset 0 0 24px rgba(255,255,255,.08);
@@ -22,129 +22,76 @@
   pointer-events: auto;
 }
 
-.mobile-right-controls {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 12px;
-  pointer-events: none;
-}
-
-.rotation-control {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  color: rgba(255,255,255,.82);
-  font-size: 8px;
-  font-weight: 800;
-  letter-spacing: .08em;
-  pointer-events: auto;
-}
-
-.rotation-pad {
-  position: relative;
-  width: 106px;
-  height: 82px;
-  overflow: hidden;
-  border: 1px solid rgba(255,255,255,.28);
-  border-radius: 42px;
-  background: rgba(18,30,39,.42);
-  box-shadow: inset 0 0 22px rgba(255,255,255,.07);
-  touch-action: none;
-}
-
-.rotation-knob {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 42px;
-  height: 42px;
-  margin: -21px;
-  border: 1px solid rgba(255,255,255,.5);
-  border-radius: 50%;
-  background: rgba(233,242,224,.78);
-  box-shadow: 0 5px 16px rgba(0,0,0,.24);
-  pointer-events: none;
-}
-
-.rotation-arrow {
-  position: absolute;
-  top: 50%;
-  z-index: 1;
-  transform: translateY(-50%);
-  color: rgba(255,255,255,.72);
-  font-size: 18px;
-  pointer-events: none;
-}
-
-.rotation-arrow-left {
-  left: 9px;
-}
-
-.rotation-arrow-right {
-  right: 9px;
-}
-
-.rotation-directions {
-  display: flex;
-  justify-content: space-between;
-  width: 100%;
-  opacity: .7;
-  font-size: 7px;
-}
-
 .joystick-knob {
   position: absolute;
   top: 50%;
   left: 50%;
-  width: 48px;
-  height: 48px;
-  margin: -24px;
-  border: 1px solid rgba(255,255,255,.5);
+  width: 46px;
+  height: 46px;
+  margin: -23px;
+  border: 1px solid rgba(255,255,255,.58);
   border-radius: 50%;
-  background: rgba(233,242,224,.78);
+  background: rgba(233,242,224,.8);
   box-shadow: 0 5px 16px rgba(0,0,0,.24);
   pointer-events: none;
+}
+
+.joystick-label {
+  position: absolute;
+  left: 50%;
+  color: rgba(255,255,255,.7);
+  font-size: 7px;
+  font-weight: 900;
+  letter-spacing: .08em;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.joystick-label-forward {
+  top: 8px;
+}
+
+.joystick-label-back {
+  bottom: 8px;
 }
 
 .mobile-action-buttons {
   display: flex;
   align-items: end;
-  gap: 10px;
+  gap: 12px;
   pointer-events: auto;
 }
 
 .mobile-action-buttons button {
   display: grid;
   place-items: center;
-  border: 1px solid rgba(255,255,255,.24);
+  border: 1px solid rgba(255,255,255,.3);
   border-radius: 50%;
-  background: rgba(18,30,39,.8);
   color: #fff;
-  font-size: 8px;
+  font-size: 9px;
   font-weight: 900;
-  touch-action: manipulation;
+  touch-action: none;
+  user-select: none;
 }
 
 .mobile-jump {
-  width: 57px;
-  height: 57px;
+  width: 64px;
+  height: 64px;
+  background: rgba(18,30,39,.82);
 }
 
-.mobile-attack {
-  width: 69px;
-  height: 69px;
+.mobile-boost {
+  width: 78px;
+  height: 78px;
   border-color: rgba(241,170,76,.8) !important;
-  background: rgba(221,119,55,.88) !important;
+  background: rgba(221,119,55,.88);
 }
 
 .mobile-action-buttons button:disabled {
   opacity: .42;
 }
 
-.mobile-game-controls.is-disabled .virtual-joystick,
-.mobile-game-controls.is-disabled .rotation-pad {
+.mobile-game-controls.is-disabled .virtual-joystick {
   opacity: .4;
   pointer-events: none;
 }
@@ -155,24 +102,30 @@
   }
 }
 
-@media (max-width: 430px) {
+@media (orientation: portrait) and (max-width: 720px) {
   .mobile-game-controls {
-    right: 14px;
-    bottom: 52px;
-    left: 14px;
+    bottom: max(14px, env(safe-area-inset-bottom));
   }
 
-  .virtual-joystick {
-    width: 112px;
-    height: 112px;
+  .mobile-action-buttons {
+    flex-direction: column-reverse;
+    align-items: center;
+    gap: 8px;
+  }
+}
+
+@media (max-width: 380px) {
+  .mobile-action-buttons {
+    gap: 6px;
   }
 
-  .rotation-pad {
-    width: 96px;
+  .mobile-jump {
+    width: 56px;
+    height: 56px;
   }
 
-  .mobile-attack {
-    width: 74px;
-    height: 74px;
+  .mobile-boost {
+    width: 68px;
+    height: 68px;
   }
 }

@@ -2,31 +2,36 @@ import { CloseCode, Room, type Client } from '@colyseus/core'
 import {
   AuthoritativeSimulation,
   initializeRapier,
-  type PlayerInput,
+  TRACK_END_Z,
+  TRACK_LENGTH,
 } from '../simulation/AuthoritativeSimulation.js'
 import type {
   AnimalId,
   GameSnapshot,
+  PlayerInput,
   PlayerSnapshot,
 } from '../types.js'
-
-type RoomPhase = GameSnapshot['phase']
 
 type PlayerRecord = {
   sessionId: string
   name: string
   animal: AnimalId
-  eliminated: boolean
   connected: boolean
+  finished: boolean
+  finishTimeMs: number | null
+  rank: number | null
   lastInputAt: number
   lastJumpAt: number
 }
 
-const ANIMALS = new Set<AnimalId>(['panda', 'rabbit', 'fox', 'dog', 'cat'])
+const ANIMALS = new Set<AnimalId>([
+  'lion', 'cat', 'dog', 'rabbit', 'panda', 'fox', 'tiger', 'bear',
+])
 const MAX_PLAYERS = 5
 const RECONNECT_SECONDS = 30
-const INPUT_MIN_INTERVAL_MS = 30
-const JUMP_MIN_INTERVAL_MS = 100
+const INPUT_MIN_INTERVAL_MS = 25
+const JUMP_MIN_INTERVAL_MS = 180
+const COUNTDOWN_MS = 3000
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
@@ -46,13 +51,12 @@ function playerOptions(value: unknown) {
 export class AnimalBattleRoom extends Room {
   maxClients = MAX_PLAYERS
 
-  private phase: RoomPhase = 'lobby'
+  private phase: GameSnapshot['phase'] = 'lobby'
   private hostSessionId: string | null = null
-  private winnerSessionId: string | null = null
-  private winnerName: string | null = null
-  private winnerAnimal: AnimalId | null = null
   private simulation: AuthoritativeSimulation | null = null
   private readonly players = new Map<string, PlayerRecord>()
+  private countdownEndsAt: number | null = null
+  private raceStartedAt: number | null = null
 
   onAuth() {
     return this.phase === 'lobby'
@@ -61,7 +65,7 @@ export class AnimalBattleRoom extends Room {
   async onCreate() {
     await initializeRapier()
     this.simulation = new AuthoritativeSimulation()
-    this.setSimulationInterval(() => this.updateGame(), 1000 / 30)
+    this.setSimulationInterval(() => this.updateRace(), 1000 / 30)
 
     this.onMessage('request-snapshot', (client) => {
       client.send('snapshot', this.createSnapshot())
@@ -69,50 +73,47 @@ export class AnimalBattleRoom extends Room {
 
     this.onMessage('start-game', (client) => {
       if (this.phase !== 'lobby' || client.sessionId !== this.hostSessionId) return
-      const connectedPlayers = [...this.players.values()].filter((player) => player.connected)
-      if (connectedPlayers.length < 2) {
+      const connected = [...this.players.values()].filter((player) => player.connected)
+      if (connected.length < 2) {
         client.send('room-error', { message: 'Il faut au moins deux joueurs pour démarrer.' })
         return
       }
 
-      this.phase = 'playing'
-      this.winnerSessionId = null
-      this.winnerName = null
-      this.winnerAnimal = null
-      connectedPlayers.forEach((player, index) => {
-        player.eliminated = false
-        this.simulation?.spawnPlayer(player.sessionId, index, connectedPlayers.length)
+      const now = Date.now()
+      this.phase = 'countdown'
+      this.countdownEndsAt = now + COUNTDOWN_MS
+      this.raceStartedAt = null
+      connected.forEach((player, index) => {
+        player.finished = false
+        player.finishTimeMs = null
+        player.rank = null
+        this.simulation?.spawnPlayer(player.sessionId, index)
       })
       for (const player of this.players.values()) {
         if (!player.connected) {
-          player.eliminated = true
-          this.simulation?.eliminatePlayer(player.sessionId)
+          player.finished = true
+          this.simulation?.finishPlayer(player.sessionId)
         }
       }
       this.broadcastSnapshot()
     })
 
     this.onMessage('input', (client, payload: unknown) => {
-      if (this.phase !== 'playing') return
+      if (this.phase !== 'racing') return
       const player = this.players.get(client.sessionId)
-      if (!player || player.eliminated || !player.connected || !isRecord(payload)) return
+      if (!player || player.finished || !player.connected || !isRecord(payload)) return
 
-      const x = payload.x
-      const z = payload.z
-      const turn = payload.turn
-      const relativeToFacing = payload.relativeToFacing
-      const sprint = payload.sprint
+      const steer = payload.steer
+      const throttle = payload.throttle
       const jump = payload.jump
+      const boost = payload.boost
       if (
-        typeof x !== 'number' ||
-        !Number.isFinite(x) ||
-        typeof z !== 'number' ||
-        !Number.isFinite(z) ||
-        typeof turn !== 'number' ||
-        !Number.isFinite(turn) ||
-        typeof relativeToFacing !== 'boolean' ||
-        typeof sprint !== 'boolean' ||
-        typeof jump !== 'boolean'
+        typeof steer !== 'number' ||
+        !Number.isFinite(steer) ||
+        typeof throttle !== 'number' ||
+        !Number.isFinite(throttle) ||
+        typeof jump !== 'boolean' ||
+        typeof boost !== 'boolean'
       ) {
         return
       }
@@ -122,27 +123,18 @@ export class AnimalBattleRoom extends Room {
       player.lastInputAt = now
 
       const input: PlayerInput = {
-        x: Math.max(-1, Math.min(1, x)),
-        z: Math.max(-1, Math.min(1, z)),
-        turn: Math.max(-1, Math.min(1, turn)),
-        relativeToFacing,
-        sprint,
+        steer: Math.max(-1, Math.min(1, steer)),
+        throttle: Math.max(-1, Math.min(1, throttle)),
         jump,
+        boost,
       }
-      this.simulation?.setInput(client.sessionId, input)
-    })
-
-    this.onMessage('attack', (client) => {
-      if (this.phase !== 'playing') return
-      const player = this.players.get(client.sessionId)
-      if (!player || player.eliminated || !player.connected) return
-      this.simulation?.attack(client.sessionId, Date.now())
+      this.simulation?.setInput(client.sessionId, input, now)
     })
 
     this.onMessage('jump', (client) => {
-      if (this.phase !== 'playing') return
+      if (this.phase !== 'racing') return
       const player = this.players.get(client.sessionId)
-      if (!player || player.eliminated || !player.connected) return
+      if (!player || player.finished || !player.connected) return
       const now = Date.now()
       if (now - player.lastJumpAt < JUMP_MIN_INTERVAL_MS) return
       player.lastJumpAt = now
@@ -163,13 +155,15 @@ export class AnimalBattleRoom extends Room {
       sessionId: client.sessionId,
       name: details.name,
       animal: details.animal,
-      eliminated: false,
       connected: true,
+      finished: false,
+      finishTimeMs: null,
+      rank: null,
       lastInputAt: 0,
       lastJumpAt: 0,
     }
     this.players.set(client.sessionId, player)
-    this.simulation?.addPlayer(client.sessionId, this.players.size - 1, this.players.size)
+    this.simulation?.addPlayer(client.sessionId, this.players.size - 1)
     this.hostSessionId ??= client.sessionId
     this.broadcastSnapshot()
   }
@@ -201,28 +195,29 @@ export class AnimalBattleRoom extends Room {
     this.simulation = null
   }
 
-  private updateGame() {
-    if (this.phase !== 'playing' || !this.simulation) return
+  private updateRace() {
+    const now = Date.now()
+    if (this.phase === 'countdown' && this.countdownEndsAt !== null && now >= this.countdownEndsAt) {
+      this.phase = 'racing'
+      this.raceStartedAt = now
+    }
+    if (this.phase !== 'racing' || !this.simulation || this.raceStartedAt === null) return
 
-    this.simulation.step()
+    this.simulation.step(now)
+    const elapsed = now - this.raceStartedAt
     for (const player of this.players.values()) {
-      if (player.eliminated) continue
-      const position = this.simulation.getPlayerTransform(player.sessionId)
-      if (!position) continue
+      if (player.finished) continue
+      const transform = this.simulation.getPlayerTransform(player.sessionId)
+      if (!transform || transform.z < TRACK_END_Z) continue
 
-      if (
-        position.y < -1.5 ||
-        Math.hypot(position.x, position.z) > 12.65
-      ) {
-        player.eliminated = true
-        this.simulation.eliminatePlayer(player.sessionId)
-      }
+      player.rank = [...this.players.values()].filter((racer) => racer.finishTimeMs !== null).length + 1
+      player.finished = true
+      player.finishTimeMs = elapsed
+      this.simulation.finishPlayer(player.sessionId)
     }
 
-    const remaining = [...this.players.values()].filter((player) => !player.eliminated)
-    if (remaining.length <= 1) {
+    if (this.players.size > 0 && [...this.players.values()].every((player) => player.finished)) {
       this.phase = 'finished'
-      this.setWinner(remaining[0])
     }
     this.broadcastSnapshot()
   }
@@ -231,57 +226,62 @@ export class AnimalBattleRoom extends Room {
     const player = this.players.get(sessionId)
     if (!player) return
 
-    if (this.phase === 'playing') {
-      player.eliminated = true
-      this.simulation?.eliminatePlayer(sessionId)
-    } else {
+    if (this.phase === 'racing' || this.phase === 'countdown') {
+      player.finished = true
+      player.finishTimeMs = null
+      this.simulation?.finishPlayer(sessionId)
+    } else if (this.phase === 'lobby') {
       this.players.delete(sessionId)
       this.simulation?.removePlayer(sessionId)
     }
 
     if (this.hostSessionId === sessionId) {
-      this.hostSessionId = [...this.players.values()].find((candidate) => candidate.connected)?.sessionId ?? null
+      this.hostSessionId = [...this.players.values()]
+        .find((candidate) => candidate.connected)?.sessionId ?? null
     }
-
-    if (this.phase === 'playing') {
-      const remaining = [...this.players.values()].filter((candidate) => !candidate.eliminated)
-      if (remaining.length <= 1) {
-        this.phase = 'finished'
-        this.setWinner(remaining[0])
-      }
+    if (
+      (this.phase === 'racing' || this.phase === 'countdown') &&
+      this.players.size > 0 &&
+      [...this.players.values()].every((candidate) => candidate.finished)
+    ) {
+      this.phase = 'finished'
     }
-
     this.broadcastSnapshot()
   }
 
   private createSnapshot(): GameSnapshot {
+    const now = Date.now()
+    const raceTimeMs = this.raceStartedAt === null
+      ? 0
+      : Math.max(0, now - this.raceStartedAt)
     const players: PlayerSnapshot[] = [...this.players.values()].map((player) => {
       const transform = this.simulation?.getPlayerTransform(player.sessionId)
       return {
-        ...player,
+        sessionId: player.sessionId,
+        name: player.name,
+        animal: player.animal,
         x: transform?.x ?? 0,
         y: transform?.y ?? 0,
         z: transform?.z ?? 0,
         yaw: transform?.yaw ?? 0,
+        progress: transform?.progress ?? 0,
+        speed: transform?.speed ?? 0,
+        finished: player.finished,
+        finishTimeMs: player.finishTimeMs,
+        rank: player.rank,
+        connected: player.connected,
       }
     })
     return {
       phase: this.phase,
+      countdown: this.phase === 'countdown' && this.countdownEndsAt !== null
+        ? Math.max(1, Math.ceil((this.countdownEndsAt - now) / 1000))
+        : null,
+      raceTimeMs,
+      trackLength: TRACK_LENGTH,
       hostSessionId: this.hostSessionId,
       players,
-      ball: this.simulation?.getBallTransform() ?? {
-        x: 0, y: 1.15, z: 0, qx: 0, qy: 0, qz: 0, qw: 1,
-      },
-      winnerSessionId: this.winnerSessionId,
-      winnerName: this.winnerName,
-      winnerAnimal: this.winnerAnimal,
     }
-  }
-
-  private setWinner(player: PlayerRecord | undefined) {
-    this.winnerSessionId = player?.sessionId ?? null
-    this.winnerName = player?.name ?? null
-    this.winnerAnimal = player?.animal ?? null
   }
 
   private broadcastSnapshot() {
